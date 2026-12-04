@@ -51,7 +51,7 @@ scenario_df = pd.DataFrame(scenario_rows)
 st.subheader("Schematic spatial network")
 st.caption("Axes are arbitrary schematic units. City labels identify intended corridor waypoints; plotted positions do not represent actual locations.")
 plot_df = node_df.rename(columns={"x_km": "Schematic X", "y_km": "Schematic Y", "label": "Waypoint"})
-st.scatter_chart(plot_df, x="Schematic X", y="Schematic Y", color="corridor_id", size=st.session_state.get("point_size", 100))
+st.scatter_chart(plot_df, x="Schematic X", y="Schematic Y", color="corridor_id")
 st.dataframe(
     node_df[["corridor_id", "label", "x_km", "y_km", "evidence_status"]].rename(
         columns={"corridor_id": "Corridor", "label": "Waypoint", "x_km": "Schematic X", "y_km": "Schematic Y", "evidence_status": "Evidence status"}
