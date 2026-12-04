@@ -65,6 +65,48 @@ st.dataframe(
 )
 st.caption("GeoJSON convention: [longitude, latitude] in WGS 84. See RFC 7946: https://www.rfc-editor.org/rfc/rfc7946")
 
+st.subheader("Resource overlay — planning proxies")
+st.caption("SIMULATION_ONLY. These markers classify approximate corridor reference points for planning. They do not assert that a power plant, substation, warehouse, port, or other specific asset exists at the marker.")
+resource_layers = {
+    "Energy & grid review": ["milan", "brescia", "verona", "lyon", "basel", "munich"],
+    "Freight & logistics review": ["turin", "milan", "brescia", "verona", "venice", "lyon", "basel", "frankfurt", "munich"],
+    "Alpine crossing review": ["frejus", "gotthard_north", "brenner"],
+    "Urban demand review": ["turin", "milan", "brescia", "verona", "venice", "chambery", "lyon", "chiasso", "basel", "frankfurt", "innsbruck", "munich"],
+}
+resource_selected = st.multiselect(
+    "Resource layers to display",
+    options=list(resource_layers),
+    default=["Energy & grid review", "Freight & logistics review", "Alpine crossing review"],
+)
+resource_rows = []
+for layer in resource_selected:
+    for waypoint_id in resource_layers[layer]:
+        point = geo_node_df[geo_node_df["waypoint_id"] == waypoint_id]
+        if point.empty:
+            continue
+        p = point.iloc[0]
+        resource_rows.append({
+            "Resource layer": layer,
+            "Reference point": p["label"],
+            "lat": p["latitude"],
+            "lon": p["longitude"],
+            "Status": "PLANNING_PROXY_NOT_VERIFIED_ASSET",
+            "Source basis": "Approximate geographic reference point",
+        })
+resource_df = pd.DataFrame(resource_rows)
+if not resource_df.empty:
+    st.map(resource_df, latitude="lat", longitude="lon", color="Resource layer")
+    st.dataframe(resource_df.drop(columns=["lat", "lon"]), use_container_width=True, hide_index=True)
+    st.download_button(
+        "Download resource overlay CSV",
+        resource_df.to_csv(index=False).encode("utf-8"),
+        "resource_overlay_planning_proxies.csv",
+        "text/csv",
+    )
+else:
+    st.info("Select at least one resource layer to display its planning proxies.")
+st.warning("This overlay identifies where to investigate resources; it does not verify asset existence, ownership, capacity, operating status, or connectivity.")
+
 with st.expander("Point-to-point great-circle distances (not road distances)"):
     st.dataframe(geo_edge_df[["corridor_id", "source", "target", "great_circle_km", "distance_type", "geometry_status"]], use_container_width=True, hide_index=True)
     st.download_button("Download approximate geographic points CSV", geo_node_df.to_csv(index=False).encode(), "approximate_geographic_points.csv", "text/csv")
