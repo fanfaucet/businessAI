@@ -1,6 +1,6 @@
 """Alpine Energy & Freight Intelligence — simulation dashboard.
 Proposal based on data provided by Jacob Wayne Kinnaird.
-All corridor statistics remain verification pending; all geometry and flows are synthetic.
+All corridor statistics remain verification pending; geographic points are approximate.
 """
 from __future__ import annotations
 
@@ -15,16 +15,20 @@ if str(APP_DIR) not in sys.path:
     sys.path.insert(0, str(APP_DIR))
 
 from spatial_model import CORRIDORS, build_synthetic_network, simulate_disruption, network_summary
+from geographic_baseline import build_geographic_baseline
 
 st.set_page_config(page_title="Corridor Spatial Simulation", page_icon="🗺️", layout="wide")
-st.title("Corridor Intelligence — Synthetic Spatial Simulation")
+st.title("Corridor Intelligence — Spatial Simulation")
 st.caption("Proposal based on data provided by Jacob Wayne Kinnaird | SIMULATION_ONLY")
-st.warning("Schematic X/Y positions and flow indices are synthetic. They are not a geographic map, live telemetry, or measured freight demand.")
+st.warning("The geographic layer uses approximate city/pass/tunnel reference points, not road polylines. Straight-line distances are not road distances. Corridor totals and traffic assumptions remain unverified.")
 
 nodes, edges = build_synthetic_network()
 node_df = pd.DataFrame([n.__dict__ for n in nodes])
 edge_df = pd.DataFrame([e.__dict__ for e in edges])
 summary = network_summary(nodes, edges)
+geo = build_geographic_baseline()
+geo_node_df = pd.DataFrame(geo["nodes"])
+geo_edge_df = pd.DataFrame(geo["edges"])
 
 with st.sidebar:
     st.header("Scenario controls")
@@ -48,15 +52,32 @@ scenario_rows = simulate_disruption(
     edges, set(selected), delay_hours=delay, flow_reduction_pct=float(reduction)
 )
 scenario_df = pd.DataFrame(scenario_rows)
-st.subheader("Schematic spatial network")
-st.caption("Axes are arbitrary schematic units. City labels identify intended corridor waypoints; plotted positions do not represent actual locations.")
+
+st.subheader("Approximate geographic reference points")
+st.caption("Points are approximate WGS 84 reference locations for cities, the Fréjus tunnel area, the Gotthard north portal area, and Brenner Pass. This is a point map only: it does not display verified road geometry or a routable network.")
+map_df = geo_node_df.rename(columns={"latitude": "lat", "longitude": "lon"})[["lat", "lon", "label", "corridor_id", "coordinate_status"]]
+st.map(map_df, latitude="lat", longitude="lon")
+st.dataframe(
+    geo_node_df[["corridor_id", "label", "latitude", "longitude", "coordinate_status", "geometry_status"]].rename(columns={
+        "corridor_id": "Corridor", "label": "Reference point", "latitude": "Latitude", "longitude": "Longitude",
+        "coordinate_status": "Coordinate status", "geometry_status": "Geometry status"
+    }), use_container_width=True, hide_index=True,
+)
+st.caption("GeoJSON convention: [longitude, latitude] in WGS 84. See RFC 7946: https://www.rfc-editor.org/rfc/rfc7946")
+
+with st.expander("Point-to-point great-circle distances (not road distances)"):
+    st.dataframe(geo_edge_df[["corridor_id", "source", "target", "great_circle_km", "distance_type", "geometry_status"]], use_container_width=True, hide_index=True)
+    st.download_button("Download approximate geographic points CSV", geo_node_df.to_csv(index=False).encode(), "approximate_geographic_points.csv", "text/csv")
+    st.download_button("Download great-circle link estimates CSV", geo_edge_df.to_csv(index=False).encode(), "great_circle_link_estimates.csv", "text/csv")
+
+st.subheader("Synthetic schematic network")
+st.caption("This separate view preserves the original schematic model. Its axes do not represent geographic positions.")
 plot_df = node_df.rename(columns={"x_km": "Schematic X", "y_km": "Schematic Y", "label": "Waypoint"})
 st.scatter_chart(plot_df, x="Schematic X", y="Schematic Y", color="corridor_id")
 st.dataframe(
-    node_df[["corridor_id", "label", "x_km", "y_km", "evidence_status"]].rename(
-        columns={"corridor_id": "Corridor", "label": "Waypoint", "x_km": "Schematic X", "y_km": "Schematic Y", "evidence_status": "Evidence status"}
-    ),
-    use_container_width=True, hide_index=True,
+    node_df[["corridor_id", "label", "x_km", "y_km", "evidence_status"]].rename(columns={
+        "corridor_id": "Corridor", "label": "Waypoint", "x_km": "Schematic X", "y_km": "Schematic Y", "evidence_status": "Evidence status"
+    }), use_container_width=True, hide_index=True,
 )
 
 st.subheader("Disruption scenario")
@@ -70,8 +91,7 @@ st.dataframe(
         "corridor_id":"Corridor", "source":"From node", "target":"To node", "distance_km":"Allocated segment km",
         "scenario_affected":"Affected?", "assumed_delay_hours":"Assumed delay (h)",
         "base_flow_index":"Baseline flow index", "scenario_flow_index":"Scenario flow index", "interpretation":"Evidence label"
-    }),
-    use_container_width=True, hide_index=True,
+    }), use_container_width=True, hide_index=True,
 )
 
 st.subheader("Export simulation data")
@@ -82,8 +102,10 @@ c3.download_button("Download scenario CSV", scenario_df.to_csv(index=False).enco
 st.info("No economic loss is calculated because verified freight volume, delay cost, and baseline operational data are not supplied. The scenario is advisory-only and has no external effects.")
 with st.expander("Model assumptions and validation status"):
     st.json(summary)
-    st.markdown("- Coordinates: schematic X/Y, not latitude/longitude.")
-    st.markdown("- Segment lengths: total supplied distance divided evenly among waypoint links.")
+    st.markdown("- Geographic points: approximate WGS 84 reference locations; not all coordinates have independent cross-checks.")
+    st.markdown("- Geographic links: great-circle estimates between points, not actual roads or road distances.")
+    st.markdown("- Schematic segment lengths: total supplied distance divided evenly among waypoint links.")
     st.markdown("- Flow index: arbitrary baseline of 100, not vehicles/hour.")
     st.markdown("- Corridor distances: source-provided estimates; verification pending.")
-    st.markdown("- Live data, map tiles, route APIs, and telemetry: not connected.")
+    st.markdown("- Live data, verified road polylines, routing APIs, and telemetry: not connected.")
+    st.markdown("- Full validation plan: [GEOGRAPHIC_ACCURACY.md](https://github.com/fanfaucet/businessAI/blob/main/corridor_intelligence/GEOGRAPHIC_ACCURACY.md)")
