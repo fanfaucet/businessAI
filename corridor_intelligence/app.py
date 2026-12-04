@@ -15,7 +15,7 @@ CORRIDORS = [
     {"Corridor": "Eastern Alpine", "Route": "Verona – Brenner – Innsbruck – Munich", "Links": "A22 / A13 / A12 / A8 / E45", "km": 444, "miles": 275, "Bottleneck": "Brenner Pass; tolls and truck restrictions", "Function": "Italy–Austria–Bavaria freight", "Status": "Verification pending"},
 ]
 df = pd.DataFrame(CORRIDORS)
-PAGES = ["Overview", "Corridors", "Energy & Grid", "Freight & Policy", "News", "Sources & Methodology"]
+PAGES = ["Overview", "Corridors", "Energy & Grid", "Freight & Policy", "News", "AI Analyst", "Sources & Methodology"]
 
 st.sidebar.title("ALPINE INTELLIGENCE")
 st.sidebar.caption("Energy • Freight • EU policy")
@@ -114,6 +114,45 @@ elif page == "News":
     st.markdown("- Tunnel and motorway operators; transmission system operators")
     st.markdown("- Reputable news publishers, with article URLs and publication dates stored")
     st.caption("Once configured, each item should retain title, publisher, URL, published date, retrieval date, topic, evidence status and a short non-speculative summary.")
+
+
+elif page == "AI Analyst":
+    st.subheader("OpenAI-powered corridor analyst")
+    st.write("Ask for a commercial comparison, risk summary, buyer briefing, or scenario analysis based on the corridor information in this dashboard.")
+    st.warning("AI-generated analysis is advisory. Supplied corridor data remains verification pending; the model may be wrong. Do not enter secrets or confidential customer data.")
+    api_key = st.secrets.get("OPENAI_API_KEY", "") if hasattr(st, "secrets") else ""
+    import os
+    api_key = api_key or os.getenv("OPENAI_API_KEY", "")
+    model = os.getenv("OPENAI_MODEL", "gpt-6.2-astra")
+    question = st.text_area("Analysis request", placeholder="Compare commercial opportunities for the four corridors and list what needs independent verification.", height=140)
+    if st.button("Generate analysis", type="primary", disabled=not bool(question.strip())):
+        if not api_key:
+            st.error("OpenAI API key is not configured. Set OPENAI_API_KEY in the server environment or Streamlit secrets.")
+        else:
+            try:
+                from openai import OpenAI
+                client = OpenAI(api_key=api_key)
+                corridor_context = df.to_json(orient="records")
+                response = client.responses.create(
+                    model=model,
+                    instructions=(
+                        "You are a cautious transport, energy, and industrial-market analyst. "
+                        "Use only the supplied corridor dataset and the user's request. "
+                        "Treat every route statistic as source-provided and verification pending. "
+                        "Do not invent live news, customer demand, market size, revenue, sources, or verified facts. "
+                        "Separate observed inputs, assumptions, inferences, and recommendations. "
+                        "Label calculations as scenarios and state what evidence would validate them. "
+                        "Human decision-making remains primary; do not claim to execute external actions."
+                    ),
+                    input="CORRIDOR DATA (provisional):\n" + corridor_context + "\n\nUSER REQUEST:\n" + question.strip(),
+                )
+                st.markdown(response.output_text or "The API returned no text output.")
+                st.caption(f"Model: {model} · Generated analysis; independently verify material claims.")
+            except Exception as exc:
+                st.error(f"OpenAI request failed: {type(exc).__name__}: {exc}")
+    st.markdown("#### Configuration")
+    st.code("OPENAI_API_KEY=your_server_side_api_key\nOPENAI_MODEL=gpt-6.2-astra", language="bash")
+    st.caption("The API key is read only on the Streamlit server and is never displayed. Configure it through your deployment's secret manager; never commit the real key.")
 
 else:
     st.subheader("Sources & methodology")
