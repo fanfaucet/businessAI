@@ -120,8 +120,11 @@ elif page == "AI Analyst":
     st.subheader("OpenAI-powered corridor analyst")
     st.write("Ask for a commercial comparison, risk summary, buyer briefing, or scenario analysis based on the corridor information in this dashboard.")
     st.warning("AI-generated analysis is advisory. Supplied corridor data remains verification pending; the model may be wrong. Do not enter secrets or confidential customer data.")
-    api_key = st.secrets.get("OPENAI_API_KEY", "") if hasattr(st, "secrets") else ""
     import os
+    try:
+        api_key = st.secrets.get("OPENAI_API_KEY", "")
+    except Exception:
+        api_key = ""
     api_key = api_key or os.getenv("OPENAI_API_KEY", "")
     model = os.getenv("OPENAI_MODEL", "gpt-6.2-astra")
     question = st.text_area("Analysis request", placeholder="Compare commercial opportunities for the four corridors and list what needs independent verification.", height=140)
